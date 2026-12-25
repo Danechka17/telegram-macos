@@ -8,6 +8,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 
 let sharedTargets: [Target] = [
     .target(name: "AssistantMotion", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
@@ -19,7 +20,7 @@ let sharedTargets: [Target] = [
 ]
 
 let package: Package
-if portableOnly {
+if portableOnly && engine.isEmpty {
 package = Package(
     name: "AIAssistantUI",
     dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices"), .package(path: "../TelegramRust")],
@@ -31,6 +32,11 @@ package = Package(
     ]
 )
 } else {
+let macOnlyTests = [
+    "AIAssistantArtworkTests.swift", "AIDuckRemoteImageTests.swift", "AIFloatingBubbleHostTests.swift",
+    "AIFloatingContextDropTests.swift", "AIFloatingPanelHostTests.swift", "AIFloatingSwapRevealTests.swift",
+]
+let duckMemory: [Target] = portableOnly ? [.target(name: "DuckMemory", path: "Tests/DuckMemory")] : []
 let deps: [(String, String)] = [
     ("ChatCore", "../ChatCore"),
     ("DocumentXPC", "../DocumentXPC"),
@@ -68,7 +74,7 @@ package = Package(
         .package(name: "ChatHistoryModel", path: "../ChatHistoryModel"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: sharedTargets + [
+    targets: sharedTargets + duckMemory + [
         .target(
             name: "AIAssistantUI",
             dependencies: [
@@ -78,7 +84,7 @@ package = Package(
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "TelegramRust", package: "TelegramRust"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "ZipArchive", package: "BoundedInflate"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/AIAssistantUI",
             exclude: ["Loom", "WidgetHTML"], resources: [.copy("Resources/DictatorLogo.png"), .copy("Resources/DictatorMark.png")], plugins: [
@@ -97,8 +103,9 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "UITestSupport", package: "TelegramUtils"),
-            ],
-            path: "Tests/AIAssistantUITests")
+            ] + duckMemory.map { .target(name: $0.name) },
+            path: "Tests/AIAssistantUITests",
+            exclude: portableOnly ? macOnlyTests : [])
     ]
 )
 }
