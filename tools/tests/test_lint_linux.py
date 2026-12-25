@@ -457,6 +457,17 @@ Path(sys.argv[3]).write_text("import Foundation\\n", encoding="utf-8")
         self.assertIn("loom-bindings: AppData catalog failed on second generation", output)
         self.assertEqual(list(Path(self.cache).glob("modules/*/arguments")), [])
 
+    def test_widget_html_is_compiled_and_the_pages_and_generator_are_cache_inputs(self):
+        self.package("Base", [target("Base", exclude=["WidgetHTML"], pluginUsages=[{"plugin": ["WidgetHTMLPlugin", None]}]), target("Other")])
+        compiler = "packages/Base/Sources/WidgetHTMLCompiler/main.swift"
+        source = "import Foundation\nlet args = CommandLine.arguments\ntry FileManager.default.copyItem(atPath: args[2], toPath: args[1])\n"
+        self.write(compiler, source)
+        page = "packages/Base/Sources/Base/WidgetHTML/Status.html"
+        self.write(page, "import Foundation\n")
+        self.assertEqual(self.compiled_after(lambda: self.write(page, "import AppKit\n")), ["Base"])
+        self.assertIn("Base/Base: 1 errors", self.run_lint("Base")[1])
+        self.assertEqual(self.compiled_after(lambda: self.write(compiler, source + "\n")), ["Base"])
+
     def test_two_runs_at_once_compile_a_module_only_once(self):
         self.two_packages()
         graph = lint.Graph(self.root, self.cache)
