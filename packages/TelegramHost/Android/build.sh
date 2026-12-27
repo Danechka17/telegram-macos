@@ -27,6 +27,15 @@ runtime="${SWIFT_RUNTIME:-$HOME/Library/org.swift.swiftpm/swift-sdks/swift-${swi
 export LOOM_PORTABLE=1
 export PYTHON="${PYTHON:-$(python3 -c 'import sys; print(sys.executable)')}"
 export LOOM_ANDROID_HOST="${LOOM_ANDROID_HOST:-$loom/target/aarch64-linux-android/release}"
+opus="$scratch/opus"
+if [[ "${SKIP_SWIFT:-0}" != 1 && ! -f "$opus/lib/libopus.a" ]]; then
+    mkdir -p "$opus/source" "$opus/lib" "$opus/include/third_party/opus/src"
+    tar xzf "$root"/submodules/telegram-ios/third-party/opus/opus-*.tar.gz -C "$opus/source" --strip-components=1
+    (cd "$opus/source" && ./configure --host=aarch64-linux-android --disable-shared --enable-static --with-pic --disable-extra-programs --disable-doc --disable-asm --enable-intrinsics --enable-dred CC="$ndk/bin/aarch64-linux-android28-clang" AR="$ndk/bin/llvm-ar" RANLIB="$ndk/bin/llvm-ranlib" "CFLAGS=-Os -DNDEBUG -DUSE_WEIGHTS_FILE" > "$opus/build.log" 2>&1 && make -j "$jobs" >> "$opus/build.log" 2>&1) || { echo "opus failed, see $opus/build.log"; exit 1; }
+    cp "$opus/source/.libs/libopus.a" "$opus/lib/"
+    cp -R "$opus/source/include" "$opus/include/third_party/opus/src/include"
+fi
+export VOICE_OPUS_LIBRARY="$opus"
 products="${PRODUCTS:-}"
 
 if [[ "${SKIP_SWIFT:-0}" != 1 ]]; then
