@@ -195,6 +195,14 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-27 | dd25969f9 | macOS, full TelegramHost GPUI Debug, regenerate both missing `.tgskin` archives | 49.47 s (41.59–51.98) → 50.21 s (46.83–51.33) | | | | [Three warm series before, then three after](https://github.com/TelegramMessenger/telegram-macos/issues/4163#issuecomment-8114307077). Before each series, moved both archives from `skins/OfficialSkins` outside the checkout. All three rows show medians and ranges for the same command with `--jobs 6`. Apple M4, 10 cores, 24 GB, macOS 27.2.1, Loom 8b1e41424, normal macOS and Codex background activity. File, module and link counts were not measured. |
 | 2026-12-27 | dd25969f9 | f, first unchanged run immediately after regenerating the archives | 43.60 s (41.52–54.62) → 2.04 s (1.58–2.23) | | | | Only this run got faster. Before the fix all three runs entered SwiftPM. After the fix all three reused the last build. Packing the archives no longer changes the input fingerprint through the modification time of `OfficialSkins`. |
 | 2026-12-27 | dd25969f9 | f, second unchanged run in the same series | 1.39 s (1.29–2.01) → 1.59 s (1.36–2.12) | | | | Both versions reused the last build. |
+| 2026-12-27 | b68263120 | f: no-op, Linux | 0.8 s (0.8 to 0.8) | 0 | 0 | 0 | three runs; Debian 13, Swift 6.4.4 Debug, i7-14700T, 28 threads, 62 GB, `build.py --only-app` with the default jobs; my own tests and a release `loomc` build ran beside them at `nice 19`, which the wide ranges show |
+| 2026-12-27 | b68263120 | f: no-op, Linux, `last-build.json` removed before each run | 35 to 36 s | 0 | 0 | 0 | the same machine, three runs: what every build with work to do pays before its first compile (`Computing dependencies`, `Provisioning … / 622`, `Using on-disk description`) |
+| 2026-12-27 | b68263120 | c: private body in `SettingsUI`, Linux | 37.3 s (36.5 to 39.7) | | | | the same machine, three runs, undone 37.3 s; SwiftPM's build system prints only `[n / m] SettingsUI`, so `measure.py` counts no files: 8 steps for `SettingsUI`, then `AppWiring` and `Telegram-product` |
+| 2026-12-27 | b68263120 | c: private body in `ChatUI`, Linux | 53.5 s (48.6 to 69.1) | | | | the same machine, three runs, undone 65.1 s (50.5 to 72.0) |
+| 2026-12-27 | b68263120 | a: private body in `TelegramUtils`, Linux | 38.5 s (38.0 to 56.8) | | | | the same machine, three runs, undone 38.3 s |
+| 2026-12-27 | b68263120 | b: new `public let` in `TelegramUtils`, Linux | 111.5 s | | | | the same machine, one run, undone 119.4 s |
+| 2026-12-27 | b68263120 | d: `.loom` whitespace (ChatUI), Linux | 40.7 s (35.1 to 46.5) | | | | the same machine, three runs, undone 35.2 s |
+| 2026-12-27 | b68263120 | c: private body in `SettingsUI`, Linux, `--jobs 7` and `--jobs 14` | 46.7 s (40.3 to 56.9) and 52.9 s (38.6 to 58.6) | | | | the same machine, three runs each; with the default jobs 37.3 s, so fewer jobs don't help this loop |
 
 ## 5. Next ideas
 
