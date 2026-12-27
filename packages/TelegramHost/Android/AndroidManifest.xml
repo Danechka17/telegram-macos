@@ -10,5 +10,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service android:name="org.telegram.platform.isolated.ImageDecodeService" android:process=":imageDecode" android:isolatedProcess="true" android:exported="false"/>
     </application>
 </manifest>

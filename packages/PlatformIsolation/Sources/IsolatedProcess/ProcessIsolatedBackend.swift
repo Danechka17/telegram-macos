@@ -9,7 +9,9 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
     #if os(Android)
     public init() { cpuSeconds = nil }
 
-    private func program(_ helper: IsolatedHelper) -> String? { helper.name }
+    public static func install(_ environment: UnsafeMutableRawPointer, activity: UnsafeMutableRawPointer) { isolated_process_install(environment, activity) }
+
+    private func program(_ helper: IsolatedHelper) -> String? { isolated_process_has_program(helper.name) != 0 ? helper.name : nil }
     #else
     private let directory: URL
 

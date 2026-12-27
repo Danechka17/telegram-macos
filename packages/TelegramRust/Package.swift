@@ -9,7 +9,7 @@ let isPortable = true
 #endif
 
 let library = Context.packageDirectory + "/../../rust/app/build"
-let isInsideWindowLibrary = isPortable && !(Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let isInsideWindowLibrary = isPortable && !(Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty && (Context.environment["LOOM_ANDROID_HOST"] ?? "").isEmpty
 let link: [LinkerSetting] = [
     .unsafeFlags(["-L", library]),
     .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", library], .when(platforms: [.macOS], configuration: .debug)),

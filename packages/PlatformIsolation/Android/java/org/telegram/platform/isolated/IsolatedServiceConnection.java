@@ -40,9 +40,22 @@ public final class IsolatedServiceConnection extends Binder implements ServiceCo
 
     private static IsolatedServiceConnection open(String name, int helperEnd) {
         IsolatedServiceConnection connection = new IsolatedServiceConnection(helperEnd);
-        if (connection.bind(new ComponentName(context, IsolatedServiceConnection.class.getPackage().getName() + "." + name))) return connection;
+        if (connection.bind(component(name))) return connection;
         connection.end();
         return null;
+    }
+
+    private static ComponentName component(String name) {
+        return new ComponentName(context, IsolatedServiceConnection.class.getPackage().getName() + "." + name);
+    }
+
+    private static boolean has(String name) {
+        try {
+            ServiceInfo service = context.getPackageManager().getServiceInfo(component(name), 0);
+            return !service.exported && (service.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0;
+        } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private boolean bind(ComponentName component) {

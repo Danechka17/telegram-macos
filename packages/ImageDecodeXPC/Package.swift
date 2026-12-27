@@ -164,4 +164,16 @@ if portableOnly {
         #endif
     }
     #endif
+    if let androidMedia = ProcessInfo.processInfo.environment["LOOM_ANDROID_MEDIA"], !androidMedia.isEmpty {
+        let process: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
+        let packages: [Package.Dependency] = [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "Svg", path: "../Svg"), .package(name: "DocumentXPC", path: "../DocumentXPC")]
+        package.dependencies += packages.filter { added in !package.dependencies.contains { $0.name == added.name } }
+        package.targets.removeAll { ["ImageDecodeService", "ImageDecodeProcessTests", "LoomMediaNative"].contains($0.name) }
+        package.products.removeAll { $0.name == "ImageDecodeService" }
+        package.products.append(.library(name: "ImageDecodeService", type: .dynamic, targets: ["ImageDecodeAndroid"]))
+        package.targets += [
+            .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])], linkerSettings: [.unsafeFlags(["-L" + androidMedia]), .linkedLibrary("loom_media")]),
+            .target(name: "ImageDecodeAndroid", dependencies: ["ImageDecodeCore", "ImageDecodeHEIF", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC")], path: "Sources/ImageDecodeService", exclude: ["main.swift"]),
+        ]
+    }
 }

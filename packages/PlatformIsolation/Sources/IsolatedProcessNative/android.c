@@ -15,17 +15,34 @@ enum { user_range = 100000, first_isolated = 90000 };
 static const rlim_t memory_limit = (rlim_t)1 << 30;
 static JavaVM *machine;
 static jclass connection_class;
-static jmethodID open_connection, end_connection, await_exit;
+static jmethodID open_connection, end_connection, await_exit, has_connection;
 static int helper_channel = -1;
 
 __attribute__((weak)) void isolated_helper_main(void);
 
 JNIEXPORT void JNICALL Java_org_telegram_platform_isolated_IsolatedServiceConnection_attach(JNIEnv *env, jclass type) {
     if (connection_class) return;
+    has_connection = (*env)->GetStaticMethodID(env, type, "has", "(Ljava/lang/String;)Z");
     open_connection = (*env)->GetStaticMethodID(env, type, "open", "(Ljava/lang/String;I)Lorg/telegram/platform/isolated/IsolatedServiceConnection;");
     end_connection = open_connection ? (*env)->GetMethodID(env, type, "end", "()V") : NULL;
     await_exit = end_connection ? (*env)->GetMethodID(env, type, "awaitExit", "()V") : NULL;
-    if (await_exit && (*env)->GetJavaVM(env, &machine) == JNI_OK) connection_class = (*env)->NewGlobalRef(env, type);
+    if (has_connection && await_exit && (*env)->GetJavaVM(env, &machine) == JNI_OK) connection_class = (*env)->NewGlobalRef(env, type);
+}
+
+void isolated_process_install(void *env_pointer, void *activity_pointer) {
+    JNIEnv *env = env_pointer;
+    jobject activity = activity_pointer;
+    jclass activity_class = (*env)->GetObjectClass(env, activity);
+    jmethodID get_loader = (*env)->GetMethodID(env, activity_class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = get_loader ? (*env)->CallObjectMethod(env, activity, get_loader) : NULL;
+    jclass loader_class = loader ? (*env)->GetObjectClass(env, loader) : NULL;
+    jmethodID load_class = loader_class ? (*env)->GetMethodID(env, loader_class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;") : NULL;
+    jstring name = load_class ? (*env)->NewStringUTF(env, "org.telegram.platform.isolated.IsolatedServiceConnection") : NULL;
+    jclass type = name ? (jclass)(*env)->CallObjectMethod(env, loader, load_class, name) : NULL;
+    JNINativeMethod attach = { "attach", "()V", (void *)Java_org_telegram_platform_isolated_IsolatedServiceConnection_attach };
+    jmethodID install = type && !(*env)->ExceptionCheck(env) && (*env)->RegisterNatives(env, type, &attach, 1) == JNI_OK ? (*env)->GetStaticMethodID(env, type, "install", "(Landroid/content/Context;)V") : NULL;
+    if (install) (*env)->CallStaticVoidMethod(env, type, install, activity);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 JNIEXPORT void JNICALL Java_org_telegram_platform_isolated_IsolatedHelperService_run(JNIEnv *env, jclass type, jint channel) {
@@ -50,6 +67,17 @@ static void call(isolated_process process, jmethodID method) {
     JNIEnv *env = enter_machine(&is_attached);
     (*env)->CallVoidMethod(env, (jobject)(intptr_t)process.process, method);
     leave_machine(env, is_attached);
+}
+
+int32_t isolated_process_has_program(const char *program) {
+    if (!connection_class) return 0;
+    int is_attached;
+    JNIEnv *env = enter_machine(&is_attached);
+    jstring name = (*env)->NewStringUTF(env, program);
+    int32_t found = name && (*env)->CallStaticBooleanMethod(env, connection_class, has_connection, name) && !(*env)->ExceptionCheck(env);
+    if (name) (*env)->DeleteLocalRef(env, name);
+    leave_machine(env, is_attached);
+    return found;
 }
 
 isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds) {

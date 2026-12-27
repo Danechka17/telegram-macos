@@ -28,6 +28,8 @@ export LOOM_PORTABLE=1
 export PYTHON="${PYTHON:-$(python3 -c 'import sys; print(sys.executable)')}"
 export LOOM_ANDROID_HOST="${LOOM_ANDROID_HOST:-$loom/target/aarch64-linux-android/release}"
 products="${PRODUCTS:-}"
+helper_libraries="$scratch/helper-libraries"
+helper_build=(env -u TELEGRAM_ENGINE LOOM_ANDROID_MEDIA="$helper_libraries" swift build --package-path "$root/packages/ImageDecodeXPC" --scratch-path "$scratch/helper" --swift-sdk "swift-${swift_version}_android" --triple aarch64-unknown-linux-android28 --toolset "$host/Android/toolset.json" -c "$configuration" --product ImageDecodeService)
 
 if [[ "${SKIP_SWIFT:-0}" != 1 ]]; then
     export TELEGRAM_ENGINE="${ENGINE:-${TELEGRAM_ENGINE:?Stage the engine with tools/engine/stage.py and name its folder in ENGINE}}"
@@ -41,8 +43,16 @@ build=(swift build --package-path "$host" --scratch-path "$scratch/swift" --swif
 if [[ "${SKIP_SWIFT:-0}" != 1 ]]; then
     (cd "$TELEGRAM_ENGINE/native" && cargo ndk -t arm64-v8a --platform 28 build --release --lib -j "$jobs")
     (cd "$loom" && cargo ndk -t arm64-v8a --platform 28 build --release --locked -p loomhost -j "$jobs")
+    mkdir -p "$helper_libraries" "$root/rust/app/build"
+    (cd "$root/packages/Loom/Devkit/media" && CARGO_TARGET_DIR="$scratch/media" cargo ndk -t arm64-v8a --platform 28 build --release --locked --lib -j "$jobs")
+    cp "$scratch/media/aarch64-linux-android/release/libloom_media.a" "$helper_libraries/"
+    (cd "$root/rust/app" && CARGO_TARGET_DIR="$scratch/bridge" cargo ndk -t arm64-v8a --platform 28 rustc --package telegram-rust --lib --crate-type cdylib --release --locked -j "$jobs" -- -C link-arg=-Wl,-soname,libloom_bridge.so)
+    cp "$scratch/bridge/aarch64-linux-android/release/libtelegram_rust.so" "$root/rust/app/build/libloom_bridge.so"
     "${build[@]}" --jobs "$jobs"
+    "${helper_build[@]}" --jobs "$jobs"
 fi
+helper_products="$("${helper_build[@]}" --show-bin-path)"
+[[ -f "$helper_products/libImageDecodeService.so" ]] || { echo "$helper_products has no libImageDecodeService.so"; exit 1; }
 if [[ -z "$products" ]]; then products="$("${build[@]}" --show-bin-path)"; fi
 [[ -f "$products/libTelegram.so" ]] || { echo "$products has no libTelegram.so"; exit 1; }
 
@@ -52,14 +62,14 @@ mkdir -p "$apk/lib" "$apk/assets" "$apk/classes" "$apk/icons"
 
 python3 -B -I "$root/skins/pack.py" --official
 python3 -B "$here/pack.py" files --products "$products" --configuration "$configuration" --folder "$apk/app" --archive "$apk/assets/app.tar"
-python3 -B "$here/pack.py" libraries --readelf "$ndk/bin/llvm-readelf" --system "$sysroot/28" --search "$products" --search "$LOOM_ANDROID_HOST" --search "$runtime" --search "$sysroot" --output "$apk/lib/arm64-v8a" "$LOOM_ANDROID_HOST/libloomhost.so" "$products/libTelegram.so"
+python3 -B "$here/pack.py" libraries --readelf "$ndk/bin/llvm-readelf" --system "$sysroot/28" --search "$products" --search "$helper_products" --search "$root/rust/app/build" --search "$LOOM_ANDROID_HOST" --search "$runtime" --search "$sysroot" --output "$apk/lib/arm64-v8a" "$LOOM_ANDROID_HOST/libloomhost.so" "$products/libTelegram.so" "$helper_products/libImageDecodeService.so"
 
 icon="$root/Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_512.png"
 for density in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     mkdir -p "$apk/icons/mipmap-${density%:*}"
     sips -Z "${density#*:}" "$icon" --out "$apk/icons/mipmap-${density%:*}/icon.png" > /dev/null
 done
-find "$loom/java" -name '*.java' -print0 | xargs -0 javac --release 11 -Xlint:-options -classpath "$platform" -d "$apk/classes"
+find "$loom/java" "$root/packages/PlatformIsolation/Android/java" "$root/packages/ImageDecodeXPC/Android/java" -name '*.java' -print0 | xargs -0 javac --release 11 -Xlint:-options -classpath "$platform" -d "$apk/classes"
 find "$apk/classes" -name '*.class' -print0 | xargs -0 d8 --min-api 28 --lib "$platform" --output "$apk"
 aapt2 compile --dir "$here/res" -o "$apk/res.zip"
 aapt2 compile --dir "$apk/icons" -o "$apk/icons.zip"
