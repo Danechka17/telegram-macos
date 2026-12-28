@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from functools import cache
 from pathlib import Path
 
@@ -464,6 +464,30 @@ def variables(engine: Path | str, library: Path | None = None, native_library: P
     return folders | {"CLIENT_CALLS_LIBRARY": calls.as_posix(), "VOICE_OPUS_LIBRARY": calls.parent.as_posix()}
 
 
+def manifest_probes(engine):
+    digest = hashlib.sha256(unchanged.footprint(sorted(ROOT.glob("core-xprojects/*/build"))).encode())
+    for folder in (LIBRARY, engine, ROOT / "packages/Loom", ROOT / "packages/PlatformServices", ROOT / "third-party/widget-sandbox"):
+        digest.update(f"{folder}\0".encode())
+        with suppress(OSError):
+            for entry in sorted(os.scandir(folder), key=lambda found: found.name):
+                info = entry.stat()
+                digest.update(f"{entry.name}\0{info.st_size}\0{info.st_mtime_ns}\0".encode())
+    return digest.hexdigest()
+
+
+def manifest_cache(scratch, engine):
+    """The manifests of packages/ look at libraries and folders on disk (FileManager), and SwiftPM's cache key doesn't contain them: keep the cache only while they are as when it was filled."""
+    if SYSTEM != "Linux":
+        return "none"
+    record, probes = scratch / "manifest-probes", manifest_probes(engine)
+    if not record.is_file() or record.read_text(encoding="utf-8") != probes:
+        for name in ("manifest.db", "manifest.db-wal", "manifest.db-shm"):
+            (scratch / name).unlink(missing_ok=True)
+        scratch.mkdir(parents=True, exist_ok=True)
+        record.write_text(probes, encoding="utf-8")
+    return "local"
+
+
 def products(configuration, *flags, **options):
     return Path(run("swift", "build", "--configuration", configuration, *flags, "--show-bin-path", output=subprocess.PIPE, **options).strip())
 
@@ -670,7 +694,7 @@ def main():
         bash(BRIDGE[0])
     elif not options.only_app:
         rust_library(*BRIDGE)
-    flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
+    flags = ["--manifest-cache", manifest_cache(scratch, engine), "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
         flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
